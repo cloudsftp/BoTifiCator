@@ -68,10 +68,6 @@ func downloadData(
 		return 0, false, fmt.Errorf("requesting data from bitstamp: %w", err)
 	}
 
-	if result.Err != nil {
-		return 0, false, fmt.Errorf("result contains error: %w", result.Err)
-	}
-
 	var data api.HistoricalDataResponseWrapper
 	err = json.NewDecoder(result.Body).Decode(&data)
 	if err != nil {
