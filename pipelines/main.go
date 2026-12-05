@@ -1,52 +1,56 @@
 package main
 
 import (
-	"dagger/bo-tifi-cator/internal/dagger"
-
 	"context"
+
+	"dagger/bo-tifi-cator/internal/dagger"
+)
+
+const (
+	GoVersion       = "1.26"
+	GolangCiVersion = "2.12"
+	AlpineVersion   = "3.24"
+
+	GoBinaryTargetOS        = "linux"
+	GoBinaryTargetArch      = "amd64"
+	TargetContainerPlatform = "linux/amd64"
+
+	serverPath  = "cmd/server"
+	serviceName = "botificator-service"
 )
 
 type BoTifiCator struct{}
 
-const (
-	GoVersion     = "1.26"
-	AlpineVersion = "3.23"
-
-	serviceName = "botificator-service"
-
-	golangciVersion = "v2.11.1"
-	golangciLintURL = "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@" + golangciVersion
-)
-
-// Builds the service and runs all tests (none right now)
+// Build the service and run extensive testing
 func (b *BoTifiCator) BuildAndTestAll(
 	ctx context.Context,
 	// +defaultPath="/"
 	source *dagger.Directory,
-) (string, error) {
-	_, err := b.Lint(ctx, source)
-	if err != nil {
-		return "", err
+) error {
+	if err := b.Check(ctx, source); err != nil {
+		return err
 	}
 
-	b.Build(source)
+	if err := b.Test(ctx, source); err != nil {
+		return err
+	}
 
-	_, err = b.Test(ctx, source)
-	if err != nil {
-		return "", err
+	if err := b.Lint(ctx, source); err != nil {
+		return err
 	}
 
 	b.BuildImage(ctx, source)
 
-	/*
-		_, err := b.TestIntegration(ctx, source, mittlifeSource)
-		if err != nil {
-			return "", err
-		}
-	*/
+	return nil
+}
 
-	output := "SUCCESS"
-	return output, nil
+// Checks that the go code compiles
+func (b *BoTifiCator) Check(
+	ctx context.Context,
+	// +defaultPath="/"
+	source *dagger.Directory,
+) error {
+	return goBuilder().Vet(ctx, source)
 }
 
 // Runs a linter
@@ -54,10 +58,8 @@ func (b *BoTifiCator) Lint(
 	ctx context.Context,
 	// +defaultPath="/"
 	source *dagger.Directory,
-) (string, error) {
-	return cachedGoBuilder(source).
-		WithExec([]string{"golangci-lint", "run"}).
-		Stdout(ctx)
+) error {
+	return goBuilder().Lint(ctx, source)
 }
 
 // Builds the service executable
@@ -65,9 +67,11 @@ func (b *BoTifiCator) Build(
 	// +defaultPath="/"
 	source *dagger.Directory,
 ) *dagger.File {
-	return cachedGoBuilder(source).
-		WithExec([]string{"go", "build", "-o", serviceName, "./cmd/server"}).
-		File(serviceName)
+	return goBuilder().Compile(source, serviceName, dagger.GoCompileOpts{
+		Path: serverPath,
+		Os:   GoBinaryTargetOS,
+		Arch: GoBinaryTargetArch,
+	})
 }
 
 // Runs unit tests
@@ -75,28 +79,6 @@ func (b *BoTifiCator) Test(
 	ctx context.Context,
 	// +defaultPath="/"
 	source *dagger.Directory,
-) (string, error) {
-	return cachedGoBuilder(source).
-		WithExec([]string{"go", "test", "./..."}).
-		Stdout(ctx)
-}
-
-func cachedGoBuilder(
-	source *dagger.Directory,
-) *dagger.Container {
-	return dag.Container().
-		From("golang:"+GoVersion+"-alpine"+AlpineVersion).
-
-		// Caches
-		WithMountedCache("/go/pkg/mod", dag.CacheVolume("go-mod")).
-		WithEnvVariable("GOMODCACHE", "/go/pkg/mod").
-		WithMountedCache("/go/build-cache", dag.CacheVolume("go-build")).
-		WithEnvVariable("GOCACHE", "/go/build-cache").
-
-		// Linter
-		WithExec([]string{"go", "install", golangciLintURL}).
-
-		// Source code
-		WithDirectory("/src", source).
-		WithWorkdir("/src")
+) error {
+	return goBuilder().Test(ctx, source)
 }

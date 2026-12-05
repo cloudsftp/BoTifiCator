@@ -4,6 +4,23 @@
   "sdk": {
     "source": "go"
   },
+  "dependencies": [
+    {
+      "name": "alpine",
+      "source": "codeberg.org/clouds666/daggerverse/alpine@latest",
+      "pin": "1de403137eb9ad283d62e1e588b6a1caff688ae2"
+    },
+    {
+      "name": "go",
+      "source": "codeberg.org/clouds666/daggerverse/go@latest",
+      "pin": "1de403137eb9ad283d62e1e588b6a1caff688ae2"
+    },
+    {
+      "name": "ssh",
+      "source": "codeberg.org/clouds666/daggerverse/ssh@latest",
+      "pin": "1de403137eb9ad283d62e1e588b6a1caff688ae2"
+    }
+  ],
   "source": "pipelines",
   "disableDefaultFunctionCaching": true
 }
