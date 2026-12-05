@@ -1,9 +1,9 @@
 package main
 
 import (
-	"dagger/bo-tifi-cator/internal/dagger"
-
 	"context"
+
+	"dagger/bo-tifi-cator/internal/dagger"
 )
 
 // Publishes and deploys the service to the backend
@@ -13,8 +13,7 @@ func (b *BoTifiCator) PublishAndDeploy(
 	source *dagger.Directory,
 	actor string,
 	token *dagger.Secret,
-	host *dagger.Secret,
-	username *dagger.Secret,
+	host, user string,
 	key *dagger.Secret,
 ) error {
 	_, err := b.PublishImage(ctx, source, actor, token)
@@ -22,12 +21,7 @@ func (b *BoTifiCator) PublishAndDeploy(
 		return err
 	}
 
-	_, err = b.Deploy(ctx, host, username, key)
-	if err != nil {
-		return err
-	}
-
-	return nil
+	return b.Deploy(ctx, key, host, user)
 }
 
 // Publishes the image of the service to the github container registry
@@ -50,42 +44,20 @@ func (b *BoTifiCator) BuildImage(
 	// +defaultPath="/"
 	source *dagger.Directory,
 ) *dagger.Container {
-	return b.
-		buildBaseImage(source).
-		WithEntrypoint([]string{"/server"})
-}
+	binary := b.Build(source)
 
-func (b *BoTifiCator) buildBaseImage(
-	source *dagger.Directory,
-) *dagger.Container {
-	executable := b.Build(source)
-
-	return dag.Container().
-		From("alpine:"+AlpineVersion).
-		//WithExposedPort(6680).
-		WithFile("/server", executable)
+	return goAlpine().ServiceContainer(binary, serviceName, dagger.AlpineServiceContainerOpts{
+		Platform: TargetContainerPlatform,
+	})
 }
 
 // Deploys the backend of the service
 func (b *BoTifiCator) Deploy(
 	ctx context.Context,
-	host *dagger.Secret,
-	username *dagger.Secret,
 	key *dagger.Secret,
-) (string, error) {
-	usernamePlain, err := username.Plaintext(ctx)
-	if err != nil {
-		return "", err
-	}
-
-	hostPlain, err := host.Plaintext(ctx)
-	if err != nil {
-		return "", err
-	}
-
-	return NewSSH(
-		usernamePlain+"@"+hostPlain,
-		key,
-		AlpineVersion,
-	).Execute(ctx, "./deploy.sh")
+	host, user string,
+) error {
+	return dag.
+		SSH(key, host, user).
+		Run(ctx, "./deploy.sh")
 }
